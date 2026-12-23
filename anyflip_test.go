@@ -3,6 +3,8 @@ package main
 import (
 	"flag"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -153,5 +155,53 @@ func TestRunWithoutURLPrintsUsageAndReturns(t *testing.T) {
 	}
 	if !strings.Contains(string(output), "usage") {
 		t.Errorf("run() output = %q, want usage text", output)
+	}
+}
+
+func TestCreatePDFRemovesIllegalFileNameCharacters(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, dir := range []string{"images", "out"} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := os.Create(filepath.Join("images", "0000.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(page, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := page.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for outputFile, want := range map[string]string{
+		"גליון 2 | טעסט.pdf":                "גליון 2  טעסט.pdf",
+		"a<b>c:d\"e\\f|g?h*i'j\tk\x00l.pdf": "abcdefghijkl.pdf",
+		"out/title?.pdf":                    "out/title.pdf",
+		"Vol. 1 (2nd ed.).pdf":              "Vol. 1 (2nd ed.).pdf",
+	} {
+		if err := createPDF(outputFile, "images", 10); err != nil {
+			t.Errorf("createPDF(%q) returned error: %v", outputFile, err)
+		}
+		if _, err := os.Stat(want); err != nil {
+			t.Errorf("createPDF(%q) did not create %q: %v", outputFile, want, err)
+		}
+	}
+}
+
+func TestDefaultTitle(t *testing.T) {
+	bookURL := &url.URL{Scheme: "https", Host: "anyflip.com", Path: "/book/flipbook"}
+	for configjs, want := range map[string]string{
+		`"title":"גליון 2 | טעסט"`:      "גליון 2  טעסט",
+		`"title":"Spring/Summer 2024?"`: "SpringSummer 2024",
+		`"title":"Plain Title"`:         "Plain Title",
+		`"title":"/ | ?"`:               "flipbook",
+		`"pageCount":3`:                 "flipbook",
+	} {
+		if got := defaultTitle(configjs, bookURL); got != want {
+			t.Errorf("defaultTitle(%q) = %q, want %q", configjs, got, want)
+		}
 	}
 }
