@@ -130,10 +130,19 @@ func printUsage() {
 	flag.PrintDefaults()
 }
 
+// removeIllegalCharacters removes the characters that are not allowed in file
+// names. It keeps "/" so that the name can still point into a directory.
+func removeIllegalCharacters(fileName string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`<>:"\|?*'`, r) {
+			return -1
+		}
+		return r
+	}, fileName)
+}
+
 func createPDF(outputFile string, imageDir string, chunkSize int) error {
-	outputFile = strings.ReplaceAll(outputFile, "'", "")
-	outputFile = strings.ReplaceAll(outputFile, "\\", "")
-	outputFile = strings.ReplaceAll(outputFile, ":", "")
+	outputFile = removeIllegalCharacters(outputFile)
 
 	if _, err := os.Stat(outputFile); err == nil {
 		fmt.Printf("Output file %s already exists\n", outputFile)

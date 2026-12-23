@@ -31,10 +31,7 @@ func prepareDownload(anyflipURL *url.URL) (*flipbook, error) {
 	}
 
 	if title == "" {
-		title, err = getBookTitle(configjs)
-		if err != nil {
-			title = path.Base(anyflipURL.String())
-		}
+		title = defaultTitle(configjs, anyflipURL)
 	}
 
 	safeTitle := govalidator.SafeFileName(title)
@@ -76,6 +73,18 @@ func prepareDownload(anyflipURL *url.URL) (*flipbook, error) {
 	}
 
 	return &newFlipbook, err
+}
+
+// defaultTitle returns the book title without characters that are not allowed in
+// file names, or the flipbook ID if that leaves nothing.
+func defaultTitle(configjs string, anyflipURL *url.URL) string {
+	bookTitle, err := getBookTitle(configjs)
+	bookTitle = strings.ReplaceAll(removeIllegalCharacters(bookTitle), "/", "")
+	bookTitle = strings.TrimSpace(bookTitle)
+	if err != nil || bookTitle == "" {
+		return path.Base(anyflipURL.String())
+	}
+	return bookTitle
 }
 
 func sanitizeURL(anyflipURL *url.URL) error {
